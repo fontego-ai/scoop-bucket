@@ -41,7 +41,10 @@ jobs:
           git -C $bucket init -q -b main
           git -C $bucket add -A
           git -C $bucket -c user.name=ci -c user.email=ci@localhost commit -q -m test
-          scoop bucket add fontego $bucket
+          # Scoop takes a bucket by its Git URL, not by a path.
+          scoop bucket add fontego ([System.Uri]$bucket).AbsoluteUri
+          if ($LASTEXITCODE) { throw "scoop bucket add failed" }
           scoop install fontego/fontego
+          if ($LASTEXITCODE) { throw "scoop install failed" }
           fontego --version
           & "$env:USERPROFILE\scoop\apps\scoop\current\bin\checkver.ps1" -App fontego -Dir "$bucket\bucket" -ThrowError
