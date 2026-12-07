@@ -1,0 +1,47 @@
+# Every change to the manifest, on its way in and once it is here: installed with Scoop on Windows, and found up to
+# date by Scoop's checkver. fontego-cli's release workflow, which writes the manifest, tries it the same way before it
+# pushes it.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install it, as people do
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (-not (Test-Path bucket\fontego.json)) {
+            Write-Output "No manifest yet: fontego-cli's release workflow writes it."
+            exit 0
+          }
+          # A runner is an administrator, which Scoop refuses unless told.
+          Invoke-RestMethod https://get.scoop.sh -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
+          & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
+          $env:PATH = "$env:USERPROFILE\scoop\shims;$env:PATH"
+          # Scoop adds a bucket from a Git repository: this change, on its own.
+          $bucket = Join-Path $env:RUNNER_TEMP 'bucket'
+          New-Item -ItemType Directory $bucket | Out-Null
+          Copy-Item -Recurse bucket $bucket
+          git -C $bucket init -q -b main
+          git -C $bucket add -A
+          git -C $bucket -c user.name=ci -c user.email=ci@localhost commit -q -m test
+          scoop bucket add fontego $bucket
+          scoop install fontego/fontego
+          fontego --version
+          & "$env:USERPROFILE\scoop\apps\scoop\current\bin\checkver.ps1" -App fontego -Dir "$bucket\bucket" -ThrowError
